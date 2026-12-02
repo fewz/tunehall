@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 108dp adaptive icon foreground: Tunehall's music hall. A roof over columns of different
+     heights that double as equalizer bars, on a base step. Kept inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- roof -->
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M34.20,44.76 L54.00,30.24 L73.80,44.76 Z" />
+    <!-- column 1 -->
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M39.48,55.32 H39.48 A2.64,2.64 0,0,1 42.12,57.96 V68.52 A2.64,2.64 0,0,1 39.48,71.16 H39.48 A2.64,2.64 0,0,1 36.84,68.52 V57.96 A2.64,2.64 0,0,1 39.48,55.32 Z" />
+    <!-- column 2 -->
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M48.72,48.72 H48.72 A2.64,2.64 0,0,1 51.36,51.36 V68.52 A2.64,2.64 0,0,1 48.72,71.16 H48.72 A2.64,2.64 0,0,1 46.08,68.52 V51.36 A2.64,2.64 0,0,1 48.72,48.72 Z" />
+    <!-- column 3 -->
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M59.28,52.68 H59.28 A2.64,2.64 0,0,1 61.92,55.32 V68.52 A2.64,2.64 0,0,1 59.28,71.16 H59.28 A2.64,2.64 0,0,1 56.64,68.52 V55.32 A2.64,2.64 0,0,1 59.28,52.68 Z" />
+    <!-- column 4 -->
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M68.52,59.28 H68.52 A2.64,2.64 0,0,1 71.16,61.92 V68.52 A2.64,2.64 0,0,1 68.52,71.16 H68.52 A2.64,2.64 0,0,1 65.88,68.52 V61.92 A2.64,2.64 0,0,1 68.52,59.28 Z" />
+    <!-- base -->
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M34.86,73.8 H73.14 A1.98,1.98 0,0,1 75.12,75.78 V75.78 A1.98,1.98 0,0,1 73.14,77.76 H34.86 A1.98,1.98 0,0,1 32.88,75.78 V75.78 A1.98,1.98 0,0,1 34.86,73.8 Z" />
+</vector>
