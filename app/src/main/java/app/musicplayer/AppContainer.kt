@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import app.musicplayer.core.fs.BlockCache
 import app.musicplayer.core.library.IndexStore
 import app.musicplayer.core.library.LibraryScanner
 import app.musicplayer.core.lyrics.LrcLibClient
@@ -87,7 +88,10 @@ class AppContainer(private val context: Context) {
     )
 
     val artwork = app.musicplayer.artwork.ArtworkRepository(context, fileSystems, tagReader)
-    val tagEdits = TagEditRepository(TagWriter(context), tagReader, fileSystems, library, scope)
+
+    /** Songs streamed from a network share, kept on disk so seeking and replays don't wait for the network. */
+    val streamCache = BlockCache(File(context.cacheDir, "stream"), STREAM_CACHE_BYTES)
+    val tagEdits = TagEditRepository(TagWriter(context), tagReader, fileSystems, library, scope, streamCache::invalidate)
 
     val sources: StateFlow<List<SourceConfig>> =
         sourcesStore.sources.stateIn(scope, SharingStarted.Eagerly, emptyList())
@@ -102,8 +106,10 @@ class AppContainer(private val context: Context) {
                 configs.filter { openedSources.add(it.id) }.forEach(::onSourceOpened)
                 if (!startupScanDone) {
                     startupScanDone = true
-                    // Incremental: only new or changed files are read, so this is quick after the first scan.
-                    configs.forEach { library.rescan(it.id, it.name) }
+                    // Songs already in the saved index are shown as they are; the share is only scanned again when
+                    // the user presses Refresh. Exceptions: a source never scanned, or whose first scan was cut short.
+                    library.awaitLoaded()
+                    configs.filter { library.needsStartupScan(it.id) }.forEach { library.rescan(it.id, it.name) }
                 }
             }
         }
@@ -141,5 +147,9 @@ class AppContainer(private val context: Context) {
         library.rescan(it.id, it.name)
         playlists.refresh(it.id)
         stats.load(it.id)
+    }
+
+    private companion object {
+        const val STREAM_CACHE_BYTES = 512L * 1024 * 1024
     }
 }

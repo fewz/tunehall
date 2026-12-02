@@ -48,22 +48,25 @@ class PlaybackService : MediaLibraryService() {
     private val container get() = (application as MusicApp).container
     private val effects = AudioEffectsController()
     private lateinit var browser: LibraryBrowser
+    private lateinit var prefetcher: StreamPrefetcher
 
     override fun onCreate() {
         super.onCreate()
         queueStore = QueueStore(File(filesDir, "queue.json"))
         browser = LibraryBrowser(container)
+        prefetcher = StreamPrefetcher(container.fileSystems, container.streamCache, scope)
 
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(RoutingDataSourceFactory(this, container.fileSystems)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(RoutingDataSourceFactory(this, container.fileSystems, container.streamCache)))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 /* handleAudioFocus = */ true,
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
-            // Larger buffer than the default to ride out Wi-Fi hiccups when streaming from the share.
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 2_500, 5_000).build())
+            // Large buffer to ride out Wi-Fi hiccups when streaming from the share, but start playing after 1 s
+            // of audio, so a seek resumes quickly (the stream cache usually has the data on disk already).
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 1_000, 2_000).build())
             .build()
 
         player.addListener(object : Player.Listener {
@@ -75,6 +78,11 @@ class PlaybackService : MediaLibraryService() {
                 countedForCurrentItem = false
                 applyReplayGain(player)
                 attachArtwork(player)
+                if (player.playWhenReady) prefetchAhead(player)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) prefetchAhead(player)
             }
 
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -174,6 +182,19 @@ class PlaybackService : MediaLibraryService() {
         if (!fading) player.volume = volume
     }
 
+    // ---- Stream cache ----
+
+    /** Downloads the rest of the playing song, then the next one, so seeking doesn't wait for the network. */
+    private fun prefetchAhead(player: Player) {
+        val lib = container.library.library.value
+        val current = player.currentMediaItem?.mediaId?.let(lib::find) ?: return
+        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }
+            ?.let { lib.find(player.getMediaItemAt(it).mediaId) }
+        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: current.durationMs
+        val startBytes = if (duration > 0) current.size * player.currentPosition.coerceAtLeast(0) / duration else 0L
+        prefetcher.prefetch(listOfNotNull(current, next), startBytes)
+    }
+
     // ---- Cover art for the notification, lock screen, Bluetooth and Android Auto ----
 
     private var artJob: Job? = null
@@ -269,6 +290,7 @@ class PlaybackService : MediaLibraryService() {
             it.release()
         }
         session = null
+        prefetcher.cancel()
         effects.release()
         scope.cancel()
         super.onDestroy()
@@ -336,7 +358,7 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> =
-            Futures.immediateFuture(mediaItems.map(MediaItems::resolve).toMutableList())
+            Futures.immediateFuture(mediaItems.map { item -> MediaItems.resolve(item, container.library.library.value::find) }.toMutableList())
 
         override fun onSetMediaItems(
             mediaSession: MediaSession,

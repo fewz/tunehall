@@ -21,6 +21,16 @@ data class LibraryIndex(
     fun withSource(sourceId: String, songs: List<Song>) = copy(sources = sources + (sourceId to songs))
     fun withoutSource(sourceId: String) = copy(sources = sources - sourceId)
 
+    /**
+     * Whether a source must be scanned when the app starts: only when it has never been scanned (no songs saved)
+     * or its last scan was cut short (songs still waiting for their tags). Otherwise the saved index is used as is
+     * and the source is only scanned again when the user asks (Refresh).
+     */
+    fun needsStartupScan(sourceId: String): Boolean {
+        val songs = sources[sourceId]
+        return songs.isNullOrEmpty() || songs.any { it.tagsPending }
+    }
+
     companion object {
         const val CURRENT_VERSION = 1
     }

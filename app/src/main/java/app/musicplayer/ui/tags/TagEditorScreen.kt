@@ -33,11 +33,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material3.AlertDialog
 import app.musicplayer.tags.TagSaveResult
-import kotlinx.coroutines.delay
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -256,15 +254,15 @@ private fun TagEditor(container: AppContainer, songs: List<Song>, onClose: () ->
         backgrounded = false
         container.tagEdits.enqueue(songs, edit, cover, notify = { backgrounded }) { r ->
             saving = false
-            if (!backgrounded) result = r
-        }
-    }
-
-    LaunchedEffect(result) {
-        val r = result ?: return@LaunchedEffect
-        if (r.failures.isEmpty()) {
-            delay(900) // long enough to see the check mark
-            onClose()
+            if (backgrounded) return@enqueue
+            if (r.failures.isEmpty()) {
+                // Success: a toast is enough, no dialog in the way.
+                val text = if (r.saved == 1) "Tags saved" else "Saved tags of ${r.saved} songs"
+                Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                onClose()
+            } else {
+                result = r
+            }
         }
     }
 
@@ -358,28 +356,24 @@ private fun TagEditor(container: AppContainer, songs: List<Song>, onClose: () ->
         )
     }
     result?.let { r ->
-        if (r.failures.isEmpty()) {
-            SavedDialog(r.saved)
-        } else {
-            AlertDialog(
-                onDismissRequest = { result = null },
-                icon = { Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Palette.Error) },
-                title = { Text(if (r.saved == 0) "Couldn't save tags" else "Saved ${r.saved} of ${r.saved + r.failures.size} songs") },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        r.failures.take(10).forEach { (file, reason) ->
-                            Column {
-                                Text(file, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(reason, fontSize = 13.sp, color = Palette.TextMuted)
-                            }
+        AlertDialog(
+            onDismissRequest = { result = null },
+            icon = { Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Palette.Error) },
+            title = { Text(if (r.saved == 0) "Couldn't save tags" else "Saved ${r.saved} of ${r.saved + r.failures.size} songs") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    r.failures.take(10).forEach { (file, reason) ->
+                        Column {
+                            Text(file, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(reason, fontSize = 13.sp, color = Palette.TextMuted)
                         }
-                        if (r.failures.size > 10) Text("…and ${r.failures.size - 10} more", fontSize = 13.sp, color = Palette.TextMuted)
                     }
-                },
-                confirmButton = { TextButton(onClick = { result = null }) { Text("OK") } },
-                dismissButton = if (r.saved > 0) ({ TextButton(onClick = { result = null; onClose() }) { Text("Close editor") } }) else null,
-            )
-        }
+                    if (r.failures.size > 10) Text("…and ${r.failures.size - 10} more", fontSize = 13.sp, color = Palette.TextMuted)
+                }
+            },
+            confirmButton = { TextButton(onClick = { result = null }) { Text("OK") } },
+            dismissButton = if (r.saved > 0) ({ TextButton(onClick = { result = null; onClose() }) { Text("Close editor") } }) else null,
+        )
     }
 
     if (confirmDiscard) {
@@ -522,12 +516,3 @@ private fun SavingDialog(count: Int, done: Int, current: String?, onBackground: 
     )
 }
 
-@Composable
-private fun SavedDialog(saved: Int) {
-    AlertDialog(
-        onDismissRequest = {},
-        icon = { Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(40.dp)) },
-        title = { Text(if (saved == 1) "Tags saved" else "Saved tags of $saved songs") },
-        confirmButton = {},
-    )
-}

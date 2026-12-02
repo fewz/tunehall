@@ -41,6 +41,8 @@ class TagEditRepository(
     private val fileSystems: FileSystems,
     private val library: LibraryRepository,
     private val scope: CoroutineScope,
+    /** Called with a song's key after its file may have been rewritten (drops it from the stream cache). */
+    private val onFileWritten: (String) -> Unit = {},
 ) {
     private val queueLock = Mutex()
     private val _state = MutableStateFlow(TagWriteState())
@@ -89,6 +91,8 @@ class TagEditRepository(
                     } catch (e: Exception) {
                         Log.w(TAG, "Couldn't save tags of ${latest.path}", e)
                         failures += latest.fileName to FriendlyErrors.describe(e)
+                    } finally {
+                        onFileWritten(latest.key)
                     }
                     _state.update { it.copy(done = it.done + 1) }
                 }

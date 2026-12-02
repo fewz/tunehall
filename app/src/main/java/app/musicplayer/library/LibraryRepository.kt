@@ -56,6 +56,9 @@ class LibraryRepository(
 
     fun songCount(sourceId: String): Int = index.value.sources[sourceId]?.size ?: 0
 
+    /** See [LibraryIndex.needsStartupScan]. Call after [awaitLoaded]. */
+    fun needsStartupScan(sourceId: String): Boolean = index.value.needsStartupScan(sourceId)
+
     fun rescan(sourceId: String, sourceName: String) = scope.launch(Dispatchers.IO) {
         loaded.join()
         scanLock.withLock {
