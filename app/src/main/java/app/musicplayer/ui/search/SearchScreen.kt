@@ -1,17 +1,21 @@
 package app.musicplayer.ui.search
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -56,6 +60,7 @@ import app.musicplayer.ui.theme.Palette
  * One search over title, artist, album, genres and tags, narrowed by genre chips (any of them)
  * and tag chips (any or all of them). Runs on the in-memory index, so it works offline.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(container: AppContainer, onOpenSongs: (SongListArgs) -> Unit) {
     val library by container.library.library.collectAsStateWithLifecycle()
@@ -65,6 +70,7 @@ fun SearchScreen(container: AppContainer, onOpenSongs: (SongListArgs) -> Unit) {
     var genres by rememberSaveable { mutableStateOf(listOf<String>()) }
     var tags by rememberSaveable { mutableStateOf(listOf<String>()) }
     var matchAllTags by rememberSaveable { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
     val focus = LocalFocusManager.current
     val openMenu = rememberSongMenu(container, onOpenSongs)
 
@@ -91,25 +97,70 @@ fun SearchScreen(container: AppContainer, onOpenSongs: (SongListArgs) -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         )
 
-        if (library.genres.isNotEmpty()) {
-            SectionLabel("GENRE", trailing = null)
-            ChipRow(library.genres.map { it.name }, genres) { name ->
-                genres = if (genres.any { it.equals(name, true) }) genres.filterNot { it.equals(name, true) } else genres + name
-            }
-        }
-        if (library.tags.isNotEmpty()) {
-            SectionLabel("TAGS") {
-                SingleChoiceSegmentedButtonRow {
-                    SegmentedButton(!matchAllTags, { matchAllTags = false }, SegmentedButtonDefaults.itemShape(0, 2), icon = {}) { Text("Any", fontSize = 12.sp) }
-                    SegmentedButton(matchAllTags, { matchAllTags = true }, SegmentedButtonDefaults.itemShape(1, 2), icon = {}) { Text("All", fontSize = 12.sp) }
+        fun toggled(list: List<String>, name: String) =
+            if (list.any { it.equals(name, true) }) list.filterNot { it.equals(name, true) } else list + name
+
+        if (library.genres.isNotEmpty() || library.tags.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (library.genres.isNotEmpty()) FilterButton("Genre", genres.size) { sheet = Sheet.Genres }
+                if (library.tags.isNotEmpty()) FilterButton("Tags", tags.size) { sheet = Sheet.Tags }
+                Spacer(Modifier.weight(1f))
+                if (genres.isNotEmpty() || tags.isNotEmpty()) {
+                    TextButton(onClick = { genres = emptyList(); tags = emptyList() }) { Text("Clear all") }
                 }
-            }
-            ChipRow(library.tags.map { it.name }, tags, prefix = "# ") { name ->
-                tags = if (tags.any { it.equals(name, true) }) tags.filterNot { it.equals(name, true) } else tags + name
             }
         }
         if (genres.isNotEmpty() || tags.isNotEmpty()) {
-            TextButton(onClick = { genres = emptyList(); tags = emptyList() }, modifier = Modifier.padding(start = 8.dp)) { Text("Clear filters") }
+            FlowRow(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                genres.forEach { g -> ActiveChip(g) { genres = toggled(genres, g) } }
+                tags.forEach { t -> ActiveChip("# $t") { tags = toggled(tags, t) } }
+                if (tags.size > 1) {
+                    Text(
+                        if (matchAllTags) "Tags: match all" else "Tags: match any",
+                        fontSize = 12.sp, color = Palette.TextMuted, modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+        }
+
+        when (sheet) {
+            Sheet.Genres -> FilterSheet(
+                title = "Genres",
+                noun = "genres",
+                items = library.genres,
+                selected = genres,
+                resultCount = results.size,
+                onToggle = { genres = toggled(genres, it) },
+                onClear = { genres = emptyList() },
+                onDismiss = { sheet = null },
+            )
+            Sheet.Tags -> FilterSheet(
+                title = "Tags",
+                noun = "tags",
+                items = library.tags,
+                selected = tags,
+                resultCount = results.size,
+                onToggle = { tags = toggled(tags, it) },
+                onClear = { tags = emptyList() },
+                onDismiss = { sheet = null },
+                prefix = "# ",
+                headerExtra = {
+                    SingleChoiceSegmentedButtonRow {
+                        SegmentedButton(!matchAllTags, { matchAllTags = false }, SegmentedButtonDefaults.itemShape(0, 2), icon = {}) { Text("Any", fontSize = 12.sp) }
+                        SegmentedButton(matchAllTags, { matchAllTags = true }, SegmentedButtonDefaults.itemShape(1, 2), icon = {}) { Text("All", fontSize = 12.sp) }
+                    }
+                },
+            )
+            null -> Unit
         }
 
         when {
@@ -135,33 +186,32 @@ fun SearchScreen(container: AppContainer, onOpenSongs: (SongListArgs) -> Unit) {
     }
 }
 
+private enum class Sheet { Genres, Tags }
+
+/** Opens a filter sheet; filled in with the count once something is picked. */
 @Composable
-private fun SectionLabel(label: String, trailing: (@Composable () -> Unit)?) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, fontSize = 11.sp, letterSpacing = 1.2.sp, color = Palette.TextMuted, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        trailing?.invoke()
-    }
+private fun FilterButton(label: String, count: Int, onClick: () -> Unit) {
+    FilterChip(
+        selected = count > 0,
+        onClick = onClick,
+        label = { Text(if (count > 0) "$label · $count" else label) },
+        trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = Palette.Accent,
+            selectedLabelColor = Palette.OnAccent,
+            selectedTrailingIconColor = Palette.OnAccent,
+        ),
+    )
 }
 
+/** A picked genre or tag; tapping it removes it. */
 @Composable
-private fun ChipRow(all: List<String>, selected: List<String>, prefix: String = "", onToggle: (String) -> Unit) {
-    // Selected chips first so they stay visible in a long row.
-    val ordered = all.sortedBy { name -> if (selected.any { it.equals(name, true) }) 0 else 1 }
-    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(ordered, key = { it.lowercase() }) { name ->
-            val on = selected.any { it.equals(name, true) }
-            FilterChip(
-                selected = on,
-                onClick = { onToggle(name) },
-                label = { Text(prefix + name) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Palette.Accent,
-                    selectedLabelColor = Palette.OnAccent,
-                ),
-            )
-        }
-    }
+private fun ActiveChip(label: String, onRemove: () -> Unit) {
+    InputChip(
+        selected = true,
+        onClick = onRemove,
+        label = { Text(label) },
+        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Remove $label", modifier = Modifier.size(16.dp)) },
+        colors = InputChipDefaults.inputChipColors(selectedContainerColor = Palette.Surface3),
+    )
 }

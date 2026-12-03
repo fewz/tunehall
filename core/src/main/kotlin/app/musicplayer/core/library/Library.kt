@@ -65,6 +65,21 @@ class Library(songs: List<Song>) {
             .sortedBy { it.name.lowercase() }
     }
 
+    /** Album artists (the album artist tag, else the artist), as used to group [albums]. Blank ones are left out. */
+    val albumArtists: List<Artist> by lazy {
+        this.songs.filter { it.effectiveAlbumArtist.isNotBlank() }
+            .groupBy { it.effectiveAlbumArtist.lowercase() }
+            .values
+            .map { group ->
+                Artist(
+                    name = group.first().effectiveAlbumArtist,
+                    albumCount = group.map { it.album.lowercase() }.distinct().size,
+                    songCount = group.size,
+                )
+            }
+            .sortedBy { it.name.lowercase() }
+    }
+
     val genres: List<Facet> by lazy { facets { it.genres } }
     val tags: List<Facet> by lazy { facets { it.tags } }
 

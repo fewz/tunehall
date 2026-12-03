@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.musicplayer.AppContainer
+import app.musicplayer.core.library.Library
+import app.musicplayer.core.library.NameMatch
 import app.musicplayer.core.model.Song
 import app.musicplayer.core.tags.BatchEdit
 import app.musicplayer.core.tags.ListChange
@@ -175,6 +177,22 @@ private fun TagEditor(container: AppContainer, songs: List<Song>, onClose: () ->
     var newCoverPreview by remember { mutableStateOf<Bitmap?>(null) }
     var errors by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmDiscard by remember { mutableStateOf(false) }
+    var albumFilled by remember { mutableStateOf(false) }
+
+    // Existing names to pick from, so one artist or album isn't spelled two ways.
+    val artistOptions = remember(library) {
+        library.artists.filter { it.name != Library.UNKNOWN_ARTIST }
+            .map { PickerOption(it.name, "${plural(it.albumCount, "album")} · ${plural(it.songCount, "song")}") }
+    }
+    val albumOptions = remember(library) {
+        library.albums.filter { it.name != Library.UNKNOWN_ALBUM }.map { a ->
+            val detail = listOfNotNull(a.artist, a.year?.toString(), plural(a.songs.size, "song")).joinToString(" · ")
+            PickerOption(a.name, detail, a)
+        }
+    }
+    val albumArtistOptions = remember(library) {
+        library.albumArtists.map { PickerOption(it.name, plural(it.albumCount, "album")) }
+    }
 
     fun common(values: List<String>): Pair<String, Boolean> {
         val distinct = values.map { it.trim() }.distinct()
@@ -331,9 +349,19 @@ private fun TagEditor(container: AppContainer, songs: List<Song>, onClose: () ->
             }
 
             TextField(title)
-            TextField(artist)
-            TextField(album)
-            TextField(albumArtist)
+            PickerField(artist, "artist", artistOptions)
+            PickerField(
+                album, "album", albumOptions, round = false,
+                note = if (albumFilled) "Album artist and year filled in from this album" else null,
+                onEdit = { albumFilled = false },
+            ) { picked ->
+                picked.album?.let { a ->
+                    if (a.artist != Library.UNKNOWN_ARTIST) { albumArtist.value = a.artist; albumArtist.touched = true }
+                    a.year?.let { year.value = it.toString(); year.touched = true }
+                    albumFilled = true
+                }
+            }
+            PickerField(albumArtist, "album artist", albumArtistOptions)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextField(year, Modifier.weight(1f))
                 TextField(track, Modifier.weight(1f))
@@ -405,6 +433,42 @@ private fun TextField(field: Field, modifier: Modifier = Modifier.fillMaxWidth()
         modifier = modifier,
     )
 }
+
+/** A [Field] shown as a [NamePicker]: pick an existing name or type a new one. */
+@Composable
+private fun PickerField(
+    field: Field,
+    noun: String,
+    options: List<PickerOption>,
+    round: Boolean = true,
+    note: String? = null,
+    onEdit: () -> Unit = {},
+    onPicked: (PickerOption) -> Unit = {},
+) {
+    val typed = field.value.trim()
+    val isNew = field.touched && typed.isNotEmpty() && !NameMatch.isExact(typed, options.map { it.name })
+    NamePicker(
+        label = field.label,
+        noun = noun,
+        value = field.value,
+        onValueChange = { field.value = it; field.touched = true; onEdit() },
+        options = options,
+        searching = field.touched,
+        onPick = { o -> field.value = o.name; field.touched = true; onPicked(o) },
+        placeholder = if (field.mixed && !field.touched) "Different values" else null,
+        helper = note ?: if (isNew) "New $noun \"$typed\" will be created" else null,
+        round = round,
+        extraTrailing = if (field.touched && field.mixed) {
+            {
+                IconButton(onClick = { field.touched = false; field.value = field.initial; onEdit() }) {
+                    Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Keep each song's ${field.label.lowercase()}")
+                }
+            }
+        } else null,
+    )
+}
+
+private fun plural(n: Int, word: String) = "$n $word${if (n == 1) "" else "s"}"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
